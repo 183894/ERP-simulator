@@ -46,51 +46,7 @@ jobs:
         run: |
           pytest tests/test_recibos_entregas_179019.py -v
 
-  llamar-ci:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - name: Llamar y esperar a ci.yml
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          CI_REF: ${{ github.ref_name }}
-          ORDER_QUANTITY: ${{ inputs.order_quantity || '30' }}
-        run: |
-          set -euo pipefail
-          started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-
-          echo "Llamando a .github/workflows/ci.yml en $GH_REPO ($CI_REF)..."
-          gh workflow run ci.yml \
-            --repo "$GH_REPO" \
-            --ref "$CI_REF" \
-            -f "order_quantity=$ORDER_QUANTITY"
-
-          ci_run_id=""
-          for attempt in $(seq 1 60); do
-            ci_run_id="$(gh run list \
-              --repo "$GH_REPO" \
-              --workflow ci.yml \
-              --branch "$CI_REF" \
-              --event workflow_dispatch \
-              --json databaseId,createdAt \
-              --jq "[.[] | select(.createdAt >= \"$started_at\")] | first | .databaseId // empty")"
-            if [ -n "$ci_run_id" ]; then
-              break
-            fi
-            sleep 5
-          done
-
-          if [ -z "$ci_run_id" ]; then
-            echo "Error: No se encontró la ejecución iniciada para ci.yml."
-            exit 1
-          fi
-
-          echo "Esperando ejecución de ci.yml (Run ID: $ci_run_id)..."
-          gh run watch "$ci_run_id" --repo "$GH_REPO" --interval 10 --exit-status
-
   cargar-mongodb:
-    needs: llamar-ci
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
